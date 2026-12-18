@@ -1,0 +1,9 @@
+.DS_Store
+dist/
+*.app/
+*.zip
+*.payload
+config.json
+.env*
+*.db*
+*.log

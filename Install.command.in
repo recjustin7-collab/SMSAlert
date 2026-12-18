@@ -1,0 +1,50 @@
+#!/bin/zsh
+set -eu
+umask 077
+cd "${0:A:h}"
+fail(){ print -u2 "安装停止：$1"; exit 1; }
+payload="$PWD/SMSAlert.payload"
+expected=HASH_HERE
+[[ "$(/usr/bin/shasum -a 256 "$payload" | /usr/bin/cut -d ' ' -f 1)" == "$expected" ]] || fail '安装包文件损坏'
+folder="$HOME/Applications"
+target="$folder/SMSAlert.app"
+mkdir -p "$folder"
+[[ ! -L "$target" ]] || fail '目标为符号链接'
+tmp=$(/usr/bin/mktemp -d "$folder/.smsalert.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+/usr/bin/ditto -x -k "$payload" "$tmp"
+new="$tmp/SMSAlert.app"
+check(){
+    [[ -d "$1" && ! -L "$1" ]] || fail '应用路径异常'
+    /usr/bin/codesign --verify --strict "$1" || fail '签名校验失败'
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$1/Contents/Info.plist")" == local.smsalert.feishu ]] || fail '应用标识不匹配'
+}
+version(){ /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$1/Contents/Info.plist"; }
+check "$new"
+build=$(version "$new")
+[[ "$build" == <-> ]] || fail '新版版本号异常'
+if [[ -e "$target" ]]; then
+    check "$target"
+    old=$(version "$target")
+    [[ "$old" == <-> ]] || fail '旧版版本号异常'
+    (( old <= build )) || fail '已安装更高版本，禁止降级'
+    if (( old == build )); then
+        print '当前版本已安装。'
+        /usr/bin/open "$target"
+        exit 0
+    fi
+fi
+if /usr/bin/pgrep -x SMSAlert >/dev/null; then
+    /usr/bin/osascript -e 'tell application id "local.smsalert.feishu" to quit' || fail '请用 Command+Q 退出旧版后重试'
+    sleep 1
+    if /usr/bin/pgrep -x SMSAlert >/dev/null; then fail '请退出旧版后重试'; fi
+fi
+if [[ -e "$target" ]]; then
+    /usr/bin/ditto -c -k --keepParent "$target" "$tmp/previous.zip"
+    /usr/bin/unzip -tq "$tmp/previous.zip" >/dev/null
+    mv -f "$tmp/previous.zip" "$folder/SMSAlert-previous.zip"
+fi
+"$new/Contents/MacOS/SMSAlert" --install-local || fail '替换失败，原版未改动'
+check "$target"
+print "安装完成：$target"
+/usr/bin/open "$target"
