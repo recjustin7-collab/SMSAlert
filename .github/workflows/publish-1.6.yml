@@ -1,0 +1,43 @@
+name: Publish SMSAlert 1.6
+on:
+  push:
+    branches: ['release/v1.6']
+    paths: ['.github/workflows/publish-1.6.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'recjustin7-collab/SMSAlert'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a89193b503c7491cf226e9082693213faab27418
+          persist-credentials: false
+      - name: Build and test
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          zsh build.sh
+          cd dist
+          shasum -a 256 SMSAlert-1.6.zip > SHA256SUMS.txt
+      - name: Publish v1.6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          SMSAlert 1.6 · macOS 短信转发到飞书
+          
+          - 逐条推送 iPhone 同步到 Mac 的新短信，显示原始发件号码或标识、检测时间和正文。
+          - 支持飞书机器人签名校验、本地配置、覆盖安装和可选的登录自动启动。
+          - 无需安装 imsg、Homebrew 或 Python。
+          
+          ### 安装
+          适用于 Apple Silicon Mac，目标系统 macOS 13 或更高版本。下载附件 SMSAlert-1.6.zip，解压后运行 Install.command。安装包仅使用本地临时签名，未经 Apple 公证。请先阅读 [使用及权限说明](https://github.com/recjustin7-collab/SMSAlert/blob/a89193b503c7491cf226e9082693213faab27418/README.md)。
+          
+          ### 隐私与许可
+          仅用于本人有权处理的消息。需要完全磁盘访问权限。发件标识和完整正文（含验证码）会发送至飞书群，请确认群成员。机器人地址和密钥在本机明文保存。个人非商业使用免费，商用须事先联系作者获得许可。
+          EOF
+          gh release create v1.6 dist/SMSAlert-1.6.zip dist/SHA256SUMS.txt --title "SMSAlert 1.6" --target a89193b503c7491cf226e9082693213faab27418 --notes-file "$RUNNER_TEMP/notes.md"
